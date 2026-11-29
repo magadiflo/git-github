@@ -1966,8 +1966,8 @@ git lg
 
 > - **No rebase commits que existen fuera de su repositorio** y en la que las personas pueden haber basado su trabajo.
 > - Recuerda que **solo debes ejecutar git rebase en un repositorio local.** Si el rebase se hace en el repositorio
-    remoto, entonces puede crear muchos problemas cuando otros desarrolladores intentan sacar los últimos cambios de
-    código del repositorio remoto.
+>   remoto, entonces puede crear muchos problemas cuando otros desarrolladores intentan sacar los últimos cambios de
+>   código del repositorio remoto.
 > - El `git rebase` altera el historial de commits, así que úsalo con cuidado.
 
 ### [Merge vs Rebase](https://www.linkedin.com/posts/alexxubyte_systemdesign-coding-interviewtips-activity-7023692482131427328-Kk2_/)
@@ -2023,7 +2023,7 @@ que expresa una instrucción u orden.**
 En español, por ejemplo, el infinitivo es *agregar*, mientras que el imperativo es *agrega*.
 > - `Infinitivo`: es el verbo en su forma básica, sin conjugar. Por ejemplo: escribir, agregar, cambiar, modificar.
 > - `Imperativo`: es una forma verbal que se utiliza para dar órdenes, instrucciones o indicaciones. Por ejemplo:
-    escribe, agrega, cambia, modifica.
+>   escribe, agrega, cambia, modifica.
 
 En inglés, la forma base del verbo también se utiliza para expresar el imperativo. Por eso, *Add* significa *«agrega»*
 cuando se utiliza como instrucción, aunque su forma coincida con la que asociamos al infinitivo en español.
@@ -2442,17 +2442,14 @@ Cada desarrollador ha hecho commit unas cuantas veces y ha fusionado con éxito 
 > el repositorio remoto, tengan en su repositorio local al menos 1 commit que será común a todos, **de esa forma
 > evitamos las historias no relacionadas.**
 
-**Diferencias entre git pull y Git fetch**
-> **Git fetch**
+**Diferencias entre git pull y git fetch**
+> **`git fetch`** descarga las novedades del remoto y actualiza referencias como `origin/main`, **sin integrar los
+> cambios en tu rama actual ni modificar tus archivos de trabajo**.
 >
-> `git fetch` descargará el contenido remoto **sin modificar el estado del repositorio local.**
+> **`git pull`** hace un fetch y luego intenta integrar los cambios en la rama actual, mediante fast-forward, merge o
+> rebase, según la situación, la configuración y las opciones.
 >
-> **Git pull**
->
-> `git pull` descargará el contenido remoto y **tratará inmediatamente de cambiar el estado del repositorio local para
-> reflejar ese contenido.**
->
-> `git pull` es igual a un `git fetch + git merge`
+> Ver [git fetch, git merge y git pull paso a paso](#git-fetch-git-merge-y-git-pull-paso-a-paso).
 
 ### Gestión de equipo privado
 
