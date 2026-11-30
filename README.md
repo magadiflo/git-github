@@ -1990,6 +1990,486 @@ git lg
 > **Regla de oro de Git Rebase**<br>
 > `No lo utilices nunca en ramas públicas`
 
+## git fetch, git merge y git pull paso a paso
+
+Cuando trabajamos con otras personas, el repositorio remoto puede cambiar sin que nuestro repositorio local se entere.
+En esta sección veremos cómo **traer esos cambios, revisarlos e integrarlos** paso a paso, y cómo `git pull` resume
+parte de ese proceso en un solo comando.
+
+> Las salidas de consola son **referenciales**: los hashes, los mensajes y la URL pueden ser distintos según tu
+> repositorio y tu versión de Git. Usan los alias `git lg` y `git s`, explicados en [Alias de Git](#alias-de-git).
+
+### Antes de empezar: ¿qué cosas están en juego?
+
+| Elemento          | ¿Dónde está?       | ¿Qué es?                                                                                      |
+|-------------------|--------------------|-----------------------------------------------------------------------------------------------|
+| `main` en GitHub  | Repositorio remoto | La rama real del servidor, compartida por el equipo                                           |
+| `origin/main`     | Tu PC              | Referencia que recuerda dónde estaba `main` del remoto **la última vez que Git lo actualizó** |
+| `main`            | Tu PC              | Tu rama local, donde haces tus commits                                                        |
+| Working directory | Tu PC              | Los archivos que ves y editas                                                                 |
+| Staging area      | Tu PC              | Los cambios preparados para el siguiente commit                                               |
+
+- `origin` es el nombre que Git da por defecto al remoto desde el que clonaste.
+- `origin/main` **no se actualiza sola** cuando alguien sube cambios a GitHub. Se actualiza cuando tu Git se comunica
+  con
+  el remoto, por ejemplo con `git fetch`, `git pull` o un `git push` exitoso.
+  El recorrido que seguiremos es este:
+
+````text
+Repositorio remoto  ──(git fetch)──►  origin/main  ──(git merge)──►  main y working directory
+        │                                                                      ▲
+        └──────────────────────────(git pull)──────────────────────────────────┘
+````
+
+### El ejemplo
+
+Dos personas comparten un repositorio: `magadiflo` (nosotros) y `magadiflo-java` (nuestro compañero). Los dos tienen el
+primer commit:
+
+````bash
+$ git lg
+* b37258b (HEAD -> main, origin/main) C1 - Inicio del proyecto
+````
+
+### Paso 1: alguien sube cambios al remoto
+
+`Máquina de magadiflo-java`
+
+El compañero hace dos cosas:
+
+1. En `main`, crea el archivo `contact.html` (commit `C2`) y lo sube.
+2. Crea una rama nueva llamada `feature/products`, agrega `products.html` (commit `C3`) y también la sube.
+
+`Máquina de magadiflo`
+
+Nosotros todavía no nos hemos comunicado con el remoto:
+
+````bash
+$ git lg
+* b37258b (HEAD -> main, origin/main) C1 - Inicio del proyecto
+ 
+$ git status
+On branch main
+Your branch is up to date with 'origin/main'.
+ 
+nothing to commit, working tree clean
+ 
+$ ls
+README.md
+````
+
+> **Cuidado con el mensaje** `Your branch is up to date with 'origin/main'`. Significa que `main` coincide con
+> `origin/main`, **la referencia guardada en tu PC**. `git status` no consulta el remoto, así que no sabe que ya hay
+> commits nuevos en GitHub.
+
+### Paso 2: traer las novedades con git fetch
+
+`Máquina de magadiflo`
+
+````bash
+$ git fetch origin
+From https://github.com/magadiflo/project-test
+   b37258b..bf6c904  main             -> origin/main
+ * [new branch]      feature/products -> origin/feature/products
+````
+
+**¿Qué hace?** Descarga del remoto `origin` lo que nos falta y actualiza las referencias que tenemos de él.
+
+- `git fetch`: descarga información y objetos desde un repositorio remoto, **sin integrarlos** en nuestra rama.
+- `origin`: el remoto que queremos consultar.
+
+**¿Cómo leemos la salida?**
+
+- `b37258b..bf6c904  main -> origin/main`: la rama `main` del remoto avanzó. Nuestra referencia `origin/main` pasó del
+  commit `b37258b` al `bf6c904`.
+- `[new branch]  feature/products -> origin/feature/products`: hay una rama nueva en el remoto y se creó su referencia
+  en nuestra PC.
+
+#### ¿Qué significa "traer las novedades"?
+
+Con la configuración habitual de un repositorio clonado:
+
+| En el remoto ocurrió esto | Qué hace `git fetch origin` en nuestra PC                                                                        |
+|---------------------------|------------------------------------------------------------------------------------------------------------------|
+| Hay **commits nuevos**    | Los descarga con el contenido de sus archivos, los guarda dentro de `.git` y mueve la referencia `origin/<rama>` |
+| Hay una **rama nueva**    | Descarga sus commits y crea `origin/<rama>`. **No crea la rama local**                                           |
+| Se **eliminó una rama**   | Por defecto, **conserva** nuestra referencia `origin/<rama>` (ver `--prune`)                                     |
+| Hay **tags nuevos**       | Normalmente descarga los que apuntan a commits del historial que trae, no necesariamente todos                   |
+
+Cuando decimos que **"actualiza las referencias `origin/*`"**, hablamos de esos marcadores: `origin/main`,
+`origin/feature/products`, etc. El `*` representa el nombre de cualquier rama.
+
+#### ¿Qué cambió y qué no?
+
+````bash
+$ git lg
+* 1016040 (origin/feature/products) C3 (magadiflo-java) - Crea pagina de productos
+* bf6c904 (origin/main) C2 (magadiflo-java) - Crea pagina de contacto
+* b37258b (HEAD -> main) C1 - Inicio del proyecto
+ 
+$ git branch -a
+* main
+  remotes/origin/feature/products
+  remotes/origin/main
+ 
+$ ls
+README.md
+````
+
+- `git branch -a`: lista las ramas locales y las referencias remotas (`-a` significa *all*, todas).
+
+| Elemento                    | ¿Cambió con el fetch?                        |
+|-----------------------------|----------------------------------------------|
+| Commits guardados en `.git` | ✅ Sí, ahora tenemos `C2` y `C3`             |
+| `origin/main`               | ✅ Sí, avanzó a `C2`                         |
+| `origin/feature/products`   | ✅ Sí, se creó                               |
+| Nuestra rama `main`         | ❌ No, sigue en `C1`                         |
+| Working directory           | ❌ No, `contact.html` **todavía no aparece** |
+| Staging area                | ❌ No                                        |
+
+Es decir, **los commits ya están en nuestra PC, pero todavía no forman parte de nuestra rama `main`**.
+
+#### Referencias de ramas eliminadas: --prune
+
+Si más adelante alguien elimina `feature/products` del remoto, un fetch normal (con la configuración por defecto) no
+quita nuestra referencia:
+
+````bash
+$ git fetch origin
+ 
+$ git branch -r
+  origin/feature/products
+  origin/main
+ 
+$ git fetch --prune origin
+From https://github.com/magadiflo/project-test
+ - [deleted]         (none)     -> origin/feature/products
+ 
+$ git branch -r
+  origin/main
+````
+
+- `git branch -r`: lista solo las referencias remotas (`-r` significa *remotes*).
+- `--prune`: elimina las referencias `origin/*` de ramas que ya no existen en el remoto. **No elimina nuestras ramas
+  locales** ni modifica el remoto.
+
+### Paso 3: revisar antes de integrar
+
+Esta es la ventaja de separar los pasos: podemos **mirar lo que llegó antes de modificar nuestra rama**. Volvemos al
+momento posterior al primer fetch.
+
+#### 3.1 ¿Cómo está mi rama respecto de origin/main?
+
+````bash
+$ git status
+On branch main
+Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.
+  (use "git pull" to update your local branch)
+ 
+nothing to commit, working tree clean
+````
+
+- `behind 'origin/main' by 1 commit`: a nuestra `main` le **falta** un commit que está en `origin/main`.
+- `can be fast-forwarded`: como no tenemos commits propios, basta con **avanzar** la rama.
+- `nothing to commit, working tree clean`: no tenemos cambios pendientes.
+
+Ahora `git status` sí lo sabe porque el fetch actualizó `origin/main`. Los mensajes posibles son:
+
+| Mensaje      | Significado                                            |
+|--------------|--------------------------------------------------------|
+| `up to date` | Mi rama y la referencia remota apuntan al mismo commit |
+| `behind`     | Me faltan commits de la referencia remota              |
+| `ahead`      | Tengo commits que la referencia remota no tiene        |
+| `diverged`   | Ambas tienen commits que la otra no tiene              |
+
+#### 3.2 ¿Qué commits llegaron?
+
+````bash
+$ git log --oneline main..origin/main
+bf6c904 C2 (magadiflo-java) - Crea pagina de contacto
+````
+
+- `git log`: muestra el historial de commits.
+- `--oneline`: muestra un commit por línea.
+- `main..origin/main`: muestra los commits que **están en `origin/main` y no están en `main`**. El orden importa:
+  `origin/main..main` mostraría los commits que tenemos nosotros y no están en `origin/main`.
+
+#### 3.3 ¿Qué archivos cambiaron?
+
+````bash
+$ git diff --stat main...origin/main
+ contact.html | 1 +
+ 1 file changed, 1 insertion(+)
+````
+
+- `git diff`: muestra diferencias.
+- `--stat`: muestra un resumen: qué archivos cambiaron y cuántas líneas.
+- `main...origin/main` (**tres puntos**): muestra lo que cambió en `origin/main` **desde el último punto en común** con
+  `main`. Responde a la pregunta: *¿qué trae la otra rama?*
+
+#### 3.4 ¿Qué líneas cambiaron?
+
+````bash
+$ git diff main...origin/main
+diff --git a/contact.html b/contact.html
+new file mode 100644
+index 0000000..4b8bbed
+--- /dev/null
++++ b/contact.html
+@@ -0,0 +1 @@
++<h1>Contacto</h1>
+````
+
+- `new file`: el archivo es nuevo.
+- Las líneas que empiezan con `+` se agregaron y las que empiezan con `-` se eliminaron. Las cabeceras `+++` y `---`
+  identifican las versiones comparadas.
+- Si la salida es larga y se abre un visor, se sale con la tecla `q`.
+
+> **Dos puntos y tres puntos no significan lo mismo en `log` y en `diff`.** Para revisar lo que llegó, usa estas dos
+> formas:
+>
+> - **Commits:** `git log main..origin/main` (dos puntos).
+> - **Cambios de código:** `git diff main...origin/main` (tres puntos).
+
+> Para ver otra rama, como la del compañero, cambiamos los nombres:
+> `git log --oneline main..origin/feature/products`. No necesitamos crear la rama local para revisarla de esta forma.
+
+### Paso 4: integrar los cambios con git merge
+
+Antes de integrar, verificamos con `git status` **en qué rama estamos** y que no haya cambios pendientes. `git merge`
+integra en **la rama actual** la rama que indiquemos.
+
+````bash
+$ git merge origin/main
+Updating b37258b..bf6c904
+Fast-forward
+ contact.html | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 contact.html
+ 
+$ git lg
+* 1016040 (origin/feature/products) C3 (magadiflo-java) - Crea pagina de productos
+* bf6c904 (HEAD -> main, origin/main) C2 (magadiflo-java) - Crea pagina de contacto
+* b37258b C1 - Inicio del proyecto
+ 
+$ ls
+README.md  contact.html
+````
+
+- `git merge`: integra otro historial en la rama actual.
+- `origin/main`: lo que queremos integrar. `git merge` **no se conecta al remoto**; usa lo que ya descargó el fetch.
+- `Fast-forward`: `main` no tenía commits propios, así que Git **solo movió la rama hacia adelante**. No creó un commit
+  de merge.
+
+Ahora sí cambiaron nuestra rama `main` y nuestros archivos: ya aparece `contact.html`. La rama `feature/products` no
+se integró porque no la indicamos.
+
+### Paso 5: cuando las ramas han divergido
+
+El caso anterior fue el más sencillo. Veamos qué pasa cuando **los dos** hacemos commits:
+
+- Nosotros modificamos `README.md` y hacemos el commit `C4`, **sin subirlo**.
+- El compañero modifica `contact.html`, hace el commit `C5` en `main` y **lo sube**.
+
+`Máquina de magadiflo`
+
+````bash
+$ git fetch origin
+From https://github.com/magadiflo/project-test
+   bf6c904..d071049  main       -> origin/main
+ 
+$ git status
+On branch main
+Your branch and 'origin/main' have diverged,
+and have 1 and 1 different commits each, respectively.
+  (use "git pull" if you want to integrate the remote branch with yours)
+ 
+nothing to commit, working tree clean
+ 
+$ git lg
+* 66a2db6 (HEAD -> main) C4 (magadiflo) - Actualiza README
+| * 1016040 (origin/feature/products) C3 (magadiflo-java) - Crea pagina de productos
+|/
+| * d071049 (origin/main) C5 (magadiflo-java) - Agrega correo de contacto
+|/
+* bf6c904 C2 (magadiflo-java) - Crea pagina de contacto
+* b37258b C1 - Inicio del proyecto
+````
+
+Revisamos qué commit tiene cada lado:
+
+````bash
+$ git log --oneline --left-right main...origin/main
+< 66a2db6 C4 (magadiflo) - Actualiza README
+> d071049 C5 (magadiflo-java) - Agrega correo de contacto
+ 
+$ git diff --stat main...origin/main
+ contact.html | 1 +
+ 1 file changed, 1 insertion(+)
+````
+
+- En `git log`, `main...origin/main` (tres puntos) muestra los commits que están **en una de las dos ramas, pero no en
+  ambas**.
+- `--left-right`: indica de qué lado está cada uno. `<` es el de la izquierda (`main`) y `>` el de la derecha
+  (`origin/main`).
+- El `git diff` con tres puntos muestra solo lo que **trae** `origin/main`: `contact.html`. No incluye nuestro cambio en
+  `README.md`.
+
+> Con `git diff main origin/main` (o con dos puntos) compararíamos directamente las versiones actuales de ambas ramas.
+> En esa comparación nuestro cambio en `README.md` también aparecería, como una línea que "falta" en `origin/main`. Eso
+> **no significa** que el merge la vaya a borrar.
+
+Integramos:
+
+````bash
+$ git merge origin/main
+Merge made by the 'ort' strategy.
+ contact.html | 1 +
+ 1 file changed, 1 insertion(+)
+ 
+$ git lg
+*   7ee61a3 (HEAD -> main) Merge remote-tracking branch 'origin/main'
+|\
+| * d071049 (origin/main) C5 (magadiflo-java) - Agrega correo de contacto
+* | 66a2db6 C4 (magadiflo) - Actualiza README
+|/
+| * 1016040 (origin/feature/products) C3 (magadiflo-java) - Crea pagina de productos
+|/
+* bf6c904 C2 (magadiflo-java) - Crea pagina de contacto
+* b37258b C1 - Inicio del proyecto
+````
+
+- Como las dos ramas tenían commits propios, Git creó un **commit de merge** (`7ee61a3`) que une ambos historiales.
+- Git puede abrir el editor con el mensaje de ese commit. Para aceptarlo, guarda y cierra el archivo.
+- `origin/main` sigue en `d071049`: **el merge es local**. El remoto no recibe nada hasta que hagamos `git push`.
+
+> **¿Y si hay conflictos?** Si Git no puede combinar los cambios automáticamente, detiene el merge. Se resuelven los
+> archivos, se ejecuta `git add` y luego `git commit`. Para cancelar el merge: `git merge --abort`. El procedimiento
+> está en [Conflictos básicos de fusión](#conflictos-básicos-de-fusión-basic-merge-conflicts).
+
+### Paso 6: resumir el proceso con git pull
+
+`git pull` hace dos cosas seguidas: primero **fetch** y después **integra** los cambios en la rama actual.
+
+````text
+git fetch origin          ┐
+                          ├──  git pull
+git merge origin/main     ┘
+````
+
+Esta equivalencia supone que estamos en `main`, que `main` está vinculada con `origin/main` y que `git pull` integra
+mediante **merge**.
+
+La rama vinculada se llama **upstream**. Se configura al clonar (para la rama inicial), con `git push -u` o al crear una
+rama local a partir de una remota. Así, `git pull` sin argumentos sabe de dónde traer los cambios.
+
+| Pasos separados                              | `git pull`                                             |
+|----------------------------------------------|--------------------------------------------------------|
+| Descargo, **reviso** y luego decido integrar | Descarga e intenta integrar **sin pausa para revisar** |
+| Útil cuando quiero saber qué llegó           | Útil cuando quiero actualizar mi rama directamente     |
+
+> `git pull` puede actualizar varias referencias `origin/*` durante su fetch, pero **solo integra cambios en la rama
+> actual**. No actualiza todas tus ramas locales.
+
+#### `git pull` no siempre es `fetch + merge`
+
+Si solo hace falta avanzar la rama, un `git pull` sin configuración especial hace un *fast-forward*. Pero cuando las
+ramas **han divergido**, Git necesita saber cómo integrarlas. En el ensayo, sin ninguna preferencia configurada, se
+detuvo así:
+
+````bash
+$ git pull
+hint: You have divergent branches and need to specify how to reconcile them.
+...
+fatal: Need to specify how to reconcile divergent branches.
+````
+
+Aunque no integró nada, **la parte del fetch se ejecuta antes** de llegar a ese punto. Podemos indicar la forma de
+integrar con una opción:
+
+| Comando                | Si solo hay que avanzar    | Si las ramas divergieron                                                            |
+|------------------------|----------------------------|-------------------------------------------------------------------------------------|
+| `git pull --no-rebase` | Fast-forward (por defecto) | Hace **merge**                                                                      |
+| `git pull --rebase`    | Avanza la rama             | Hace **rebase**: vuelve a aplicar tus commits locales encima de los cambios traídos |
+| `git pull --ff-only`   | Fast-forward               | **Se detiene** sin integrar                                                         |
+
+- `--no-rebase`: indica que no use rebase, sino merge. La configuración de `pull.ff` u opciones como `--ff-only` también
+  influyen en si permite crear el commit de merge.
+- `--rebase`: reescribe tus commits locales, por lo que **cambian sus hashes**. En nuestro ensayo, `C4` pasó de
+  `66a2db6` a `bfcc238`. Antes de usarlo, revisa [Los peligros de rebasar](#los-peligros-de-rebasar). Si hay un
+  conflicto durante el rebase, se cancela con `git rebase --abort`.
+- `--ff-only`: es una opción prudente para actualizar ramas como `main`, porque nunca crea un merge ni reescribe
+  commits.
+
+Resultado con `--rebase`, a partir de la misma situación del paso 5. El historial queda lineal:
+
+````bash
+$ git pull --rebase origin main
+ 
+$ git lg
+* bfcc238 (HEAD -> main) C4 (magadiflo) - Actualiza README
+* d071049 (origin/main) C5 (magadiflo-java) - Agrega correo de contacto
+| * 1016040 (origin/feature/products) C3 (magadiflo-java) - Crea pagina de productos
+|/
+* bf6c904 C2 (magadiflo-java) - Crea pagina de contacto
+* b37258b C1 - Inicio del proyecto
+````
+
+Para saber si ya hay una preferencia configurada:
+
+````bash
+$ git config --get pull.rebase
+$ git config --get pull.ff
+````
+
+- `--get`: consulta el valor de una clave. Si no está definida, no muestra nada.
+
+#### `git pull origin main`: cuidado con la rama actual
+
+````bash
+$ git pull origin main
+````
+
+- `origin`: remoto desde el que traemos los cambios.
+- `main`: rama **del remoto** que queremos traer.
+
+Los cambios se integran en **la rama en la que estamos**, no necesariamente en nuestra `main`. Si estamos en
+`feature/login`, este comando intenta integrar la `main` del remoto **en `feature/login`**. Por eso, antes conviene
+ejecutar `git status`.
+
+Además, al indicar la rama, el fetch se limita a lo solicitado: no es la forma de traer todas las novedades del remoto.
+
+### Resumen
+
+| Comando                       | ¿Consulta el remoto? | ¿Puede cambiar mi rama actual y mis archivos? |
+|-------------------------------|----------------------|-----------------------------------------------|
+| `git status`                  | No                   | No                                            |
+| `git fetch origin`            | Sí                   | No                                            |
+| `git log main..origin/main`   | No                   | No                                            |
+| `git diff main...origin/main` | No                   | No                                            |
+| `git merge origin/main`       | No                   | Sí                                            |
+| `git pull`                    | Sí                   | Sí                                            |
+
+**Flujo con revisión**, estando en `main`:
+
+````bash
+$ git status
+$ git fetch origin
+$ git status
+$ git log --oneline main..origin/main
+$ git diff main...origin/main
+$ git merge origin/main
+````
+
+**Flujo directo**, permitiendo solo avanzar la rama:
+
+````bash
+$ git status
+$ git pull --ff-only
+````
+
+> **Idea para recordar:** `fetch` **trae**, `merge` **integra** y `pull` **trae e integra**.
+
 ## Distributed Git - Contribuir a un proyecto
 
 La principal dificultad a la hora de describir cómo contribuir a un proyecto son las numerosas variaciones sobre cómo
